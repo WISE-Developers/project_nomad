@@ -377,13 +377,31 @@ jobs:
     name: All tests
     runs-on: ubuntu-latest
     needs: [backend, frontend, frontend-react19, scripts, lint, image-frontend-stage]
-    if: always()
+    # NOT PUBLISHED FROM A PUSH RUN, AND THE EVENT IS THE WHOLE FIX (#580).
+    #
+    # One SHA gets both a `push` run and a `pull_request` run. The concurrency
+    # group above matches across the pair and cancels the push one mid-flight,
+    # which is #399 working as intended. But `always()` meant this job still ran
+    # INSIDE that cancelled run, saw its needs as `cancelled`, and exited 1 --
+    # publishing a check named `All tests` with conclusion=failure beside the
+    # real green one from the pull_request run. `All tests` is a required
+    # context on main, so every PR into main carried a red required check that
+    # no test produced. Measured on PR #581: check run 139314367437 (failure,
+    # from cancelled push run 45645026149) against 139315948749 (success, from
+    # pull_request run 45645196687).
+    #
+    # Branch protection reads pull_request runs, so publishing from those alone
+    # loses no gate. The push runs still execute every suite above and still go
+    # red individually; they just no longer file a verdict under the required
+    # name while being superseded.
+    #
+    # The gate itself was NOT taught to ignore `cancelled` -- a suite that never
+    # finished is not a suite that passed. See scripts/ci/verify-all-suites.sh.
+    #
+    # `always()` has to stay, or a failed need would SKIP this job and the
+    # required check would never report at all.
+    if: always() && github.event_name != 'push'
     steps:
+      - uses: actions/checkout@v5
       - name: Verify every suite passed
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] \
-            || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "One or more test jobs did not pass"
-            exit 1
-          fi
-          echo "All test jobs passed"
+        run: ./scripts/ci/verify-all-suites.sh ${{ join(needs.*.result, ' ') }}
