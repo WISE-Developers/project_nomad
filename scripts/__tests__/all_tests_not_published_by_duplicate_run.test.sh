@@ -79,6 +79,52 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 2b. THE REMAINING HALF OF #580, AND THE GUARD ABOVE CANNOT COVER IT.
+#
+#     A job-level `if:` is evaluated only once `needs:` resolve. When the run is
+#     CANCELLED mid-flight the aggregator is killed while still queued, so the
+#     condition never runs and GitHub publishes a check named `All tests`
+#     anyway -- conclusion `cancelled` rather than `failure`, which is a
+#     different colour of the same block. Measured on dev push 0e6fe2a, run
+#     46506369522.
+#
+#     So the cancellation itself has to stop happening. Keyed by BRANCH, the
+#     bot's push to dev and the dev->main PR shared `tests-dev` and killed each
+#     other. Keyed by SHA with cancel-in-progress OFF, runs for one commit queue
+#     instead of cancelling, and runs for different commits no longer collide
+#     at all.
+#
+#     THE COST, STATED SO IT IS NOT REDISCOVERED AS A BUG: this deliberately
+#     reverses #399's cancellation. Both the push and the pull_request run for a
+#     SHA now execute every suite, one after the other, and a superseding push
+#     no longer kills the older commit's run. More CI minutes, bought for a
+#     required check that cannot be poisoned by a corpse.
+# ---------------------------------------------------------------------------
+cgroup="$(awk '/^concurrency:/{f=1} f && /^  group:/{sub(/^  group: */,""); print; exit}' "$WF")"
+ccancel="$(awk '/^concurrency:/{f=1} f && /^  cancel-in-progress:/{sub(/^  cancel-in-progress: */,""); print; exit}' "$WF")"
+
+if printf '%s' "$cgroup" | grep -q 'sha'; then
+  good "the concurrency group is keyed by SHA, so push and pull_request for one commit share a group"
+else
+  bad "the concurrency group is keyed by SHA, so push and pull_request for one commit share a group" \
+      "group is [${cgroup}] -- a branch key puts two different commits in one group and makes them cancel each other"
+fi
+
+if [ "$ccancel" = "false" ]; then
+  good "cancel-in-progress is off, so a queued run never becomes a cancelled 'All tests'"
+else
+  bad "cancel-in-progress is off, so a queued run never becomes a cancelled 'All tests'" \
+      "cancel-in-progress is [${ccancel}] -- with it on, the two runs for one SHA still kill each other and publish the same cancelled check"
+fi
+
+if printf '%s' "$cgroup" | grep -q 'head_ref\|ref_name'; then
+  bad "the concurrency group no longer keys on a branch name" \
+      "group is [${cgroup}] -- it still contains a branch reference"
+else
+  good "the concurrency group no longer keys on a branch name"
+fi
+
+# ---------------------------------------------------------------------------
 # 3. The verdict is executable rather than only readable.
 # ---------------------------------------------------------------------------
 if [ -x "$VERIFY" ]; then

@@ -20,19 +20,29 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Keyed on the SHORT branch name so a push and its pull_request land in the
-  # same group and the superseded run is cancelled instead of running twice.
+  # KEYED ON THE COMMIT, NOT THE BRANCH, AND NOTHING IS CANCELLED (#580).
   #
-  # This was `github.head_ref || github.ref`, which never matched between the
-  # two events: head_ref is only set on pull_request and is bare (`dev`), while
-  # github.ref is set on push and is fully qualified (`refs/heads/dev`). Two
-  # different group names, so cancel-in-progress had nothing to cancel and every
-  # suite ran twice — which also left release PRs reporting UNSTABLE rather than
-  # CLEAN while the duplicates were still in flight. (#399)
+  # This was `tests-${{ github.head_ref || github.ref_name }}` with
+  # cancel-in-progress on. That put EVERY run for a branch in one group, so the
+  # release bot's push to dev and an open dev->main PR shared `tests-dev` and
+  # killed each other's runs. A cancelled run is where the false red was
+  # manufactured: the aggregator below is killed while still queued, its `if:`
+  # never evaluates, and GitHub publishes `All tests` as `cancelled` -- a
+  # required context on main, red, produced by no test. Measured on dev push
+  # 0e6fe2a, Tests run 46506369522.
   #
-  # github.ref_name is the short form on both events, so the pair now matches.
-  group: tests-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # The PR head SHA is used rather than `github.sha` because on a pull_request
+  # event `github.sha` is the MERGE commit, which no push run ever shares. With
+  # the head SHA the push and pull_request runs for one commit land in the same
+  # group, and runs for different commits no longer meet at all.
+  #
+  # THIS DELIBERATELY REVERSES #399's CANCELLATION, so it is not a regression to
+  # be tidied back: both runs for a SHA now execute every suite, one queued
+  # behind the other, and a superseding push no longer kills the older commit's
+  # run. That costs CI minutes. It buys a required check that cannot be poisoned
+  # by the corpse of a run nobody was waiting on.
+  group: tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   backend:
