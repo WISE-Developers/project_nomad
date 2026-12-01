@@ -81,7 +81,24 @@ fi
 # because the image-choice menus below still read it, but it is no longer a
 # separate decision that can drift from the pin.
 FIRESTARR_IMAGE_TAG_ARM64="$FIRESTARR_IMAGE_TAG"
-FIRESTARR_BINARY_RELEASE_TAG="${FIRESTARR_BINARY_RELEASE_TAG:-unstable-latest}"
+# THE BINARY RELEASE TAG COMES FROM THE PIN, and there is no fallback.
+#
+# This used to default to `unstable-latest`. Measured 2026-12-01, that is a real
+# GitHub release carrying ZERO assets, so every asset URL built from it returned
+# 404 while the same three asset names under v0.9.29 returned 200. The default was
+# not merely floating, it was BROKEN, and the only symptom was a download failing
+# part-way through an install.
+#
+# The GIT tag carries a `v` prefix even though the IMAGE tag does not, so the pin
+# records both spellings of the same version and the single-source test requires
+# them to agree once the prefix is stripped.
+FIRESTARR_BINARY_RELEASE_TAG="$(firestarr_pin_value FIRESTARR_BINARY_RELEASE_TAG)"
+if [ -z "$FIRESTARR_BINARY_RELEASE_TAG" ]; then
+    echo "REFUSED: FIRESTARR_BINARY_RELEASE_TAG is not set in the FireSTARR image pin." >&2
+    echo "  file: $FIRESTARR_IMAGE_PIN" >&2
+    echo "  expected a line of the form: FIRESTARR_BINARY_RELEASE_TAG=v0.9.29" >&2
+    exit 1
+fi
 
 # Build a fully-qualified image reference. Treats values starting with
 # "sha256:" as digest pins (uses "@") and everything else as tags (uses ":").

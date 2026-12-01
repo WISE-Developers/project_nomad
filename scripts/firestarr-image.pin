@@ -31,6 +31,21 @@
 # Format: KEY=VALUE, one per line, no quotes, no expansion. Read with grep, never
 # sourced — a parse error in a sourced file prints the line it choked on.
 
+# THE `v` PREFIX ASYMMETRY, and it is the sharpest trap in this file. The same
+# FireSTARR version has TWO spellings: the GHCR image tag carries no prefix
+# (`0.9.29`) while the GitHub release tag does (`v0.9.29`). Waiting on or
+# downloading the wrong one fails with a 404 that is indistinguishable from "not
+# published yet". env_firestarr_image.test.sh forbids a `v` on image references;
+# firestarr_image_single_source.test.sh requires one on the release tag, and
+# requires the two to name the same version once the prefix is stripped.
+#
+# THE OLD DEFAULT WAS BROKEN, NOT MERELY FLOATING. The metal installers defaulted
+# FIRESTARR_BINARY_RELEASE_TAG to `unstable-latest`. Measured 2026-12-01, that is a
+# real GitHub release carrying ZERO assets, so every asset URL built from it
+# returned 404 while the same three asset names under v0.9.29 returned 200. The
+# only symptom was a download failing part-way through an install.
+
 FIRESTARR_IMAGE_REPO=ghcr.io/cwfmf/firestarr/firestarr
 FIRESTARR_IMAGE_TAG=0.9.29
 FIRESTARR_IMAGE_DIGEST=sha256:9d03c81dd30350a48ec5f74f6f114efa3c066a50e0a24d2db82700e3bb8b1cdb
+FIRESTARR_BINARY_RELEASE_TAG=v0.9.29

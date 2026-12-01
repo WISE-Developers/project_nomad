@@ -97,7 +97,22 @@ esac
 
 # FireSTARR binary source
 FIRESTARR_BINARY_RELEASE_REPO="https://github.com/CWFMF/firestarr/releases/download"
-FIRESTARR_BINARY_RELEASE_TAG="${FIRESTARR_BINARY_RELEASE_TAG:-unstable-latest}"
+# PINNED LITERAL, AND DELIBERATELY NOT READ FROM scripts/firestarr-image.pin.
+#
+# This installer is documented as `curl -fsSL ... | bash`, so the script arrives
+# alone on stdin with no sibling file to read. Fetching the pin over the network
+# was rejected: it adds a second remote dependency at install time, and a 404 on
+# that fetch reads exactly like an empty value. The single-source test asserts
+# this literal EQUALS the pin, so bumping one without the other turns it red.
+#
+# This used to default to `unstable-latest`. Measured 2026-12-01, that release
+# carries ZERO assets -- every asset URL built from it returned 404 while the same
+# names under v0.9.29 returned 200. The default was not merely floating, it was
+# BROKEN, and it failed part-way through an install rather than at the start.
+#
+# The `v` prefix is correct here and is NOT a mistake: the GIT tag carries one
+# while the GHCR image tag does not.
+FIRESTARR_BINARY_RELEASE_TAG="v0.9.29"
 
 # GitHub
 REPO_OWNER="WISE-Developers"

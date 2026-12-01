@@ -55,6 +55,20 @@ AGENCY_DOC="$REPO/Documentation/Nomad/agency-raster-preparation.md"
 
 INSTALLERS="install-nomad-headless.sh install_nomad_setup.sh install-nomad-demo.sh"
 
+# Installers that CANNOT read the pin at run time, because they are documented as
+# `curl ... | bash` in Documentation/Nomad/deterministic-installers.md and so have no
+# sibling file. They carry the pinned values as LITERALS and are asserted equal to the
+# pin here. Fetching the pin over the network at install time was rejected: it makes
+# the installer depend on a second remote at the worst moment, and a 404 there is
+# indistinguishable from an empty value.
+LITERAL_IMAGE_INSTALLERS="install-nomad-san-docker.sh"
+
+# Installers that read the binary release tag from the pin (repository checkouts).
+BINARY_PIN_READERS="install-nomad-headless.sh install_nomad_setup.sh"
+
+# Installers that carry the binary release tag as a literal, for the curl reason above.
+BINARY_LITERAL_INSTALLERS="install-nomad-san-metal.sh"
+
 CURRENT_REPO_PATH="ghcr.io/cwfmf/firestarr/firestarr"
 RETIRED_FRAGMENT="firestarr-cpp"
 
@@ -112,6 +126,51 @@ case "$pin_digest" in
   sha256:*) ok "the pin records a sha256 digest" ;;
   *)        bad "the pin records a sha256 digest" "got '$pin_digest'" ;;
 esac
+
+# ---------------------------------------------------------------------------
+# THE BINARY RELEASE TAG. The metal installers download a GitHub release asset
+# rather than pulling an image, so it is a second value that must not float.
+#
+# THE `v` PREFIX ASYMMETRY IS THE TRAP HERE, and it is not cosmetic: the GIT TAG
+# carries a `v` (`v0.9.29`) while the IMAGE TAG does not (`0.9.29`). The same
+# version therefore has two spellings depending on which artefact you are naming,
+# and waiting on the wrong one waits forever -- its 404 is indistinguishable from
+# "not published yet". env_firestarr_image.test.sh forbids a `v` on IMAGE
+# references for exactly this reason; this check requires one on the RELEASE tag.
+# ---------------------------------------------------------------------------
+pin_binary_tag="$(pin_value FIRESTARR_BINARY_RELEASE_TAG)"
+if [ -z "$pin_binary_tag" ]; then
+  bad "the pin defines FIRESTARR_BINARY_RELEASE_TAG" \
+      "the metal installers download a release asset and have no pinned tag to use"
+else
+  ok "the pin defines FIRESTARR_BINARY_RELEASE_TAG ($pin_binary_tag)"
+
+  case "$pin_binary_tag" in
+    *-latest|main|dev|unstable)
+      bad "the pin's binary release tag does not float" \
+          "'$pin_binary_tag' moves; and unstable-latest carried ZERO assets when measured 2026-12-01, so the download 404s" ;;
+    v[0-9]*.[0-9]*.[0-9]*)
+      case "$pin_binary_tag" in
+        *.*.*.*) bad "the pin's binary release tag does not float" "'$pin_binary_tag' is a four-part version" ;;
+        *)       ok  "the pin's binary release tag does not float and carries the git tag's v prefix ($pin_binary_tag)" ;;
+      esac ;;
+    [0-9]*)
+      bad "the pin's binary release tag does not float" \
+          "'$pin_binary_tag' has no v prefix; the GIT tag carries one even though the image tag does not" ;;
+    *)
+      bad "the pin's binary release tag does not float" "unrecognised shape: '$pin_binary_tag'" ;;
+  esac
+
+  # The two artefacts must describe the SAME version, allowing for the v prefix.
+  # A binary one release behind the engine image is the kind of skew that produces
+  # a working install and wrong results, which is worse than a failed install.
+  if [ "${pin_binary_tag#v}" = "$pin_tag" ]; then
+    ok "the binary release tag and the image tag are the same version (${pin_binary_tag#v})"
+  else
+    bad "the binary release tag and the image tag are the same version" \
+        "binary '${pin_binary_tag#v}' vs image '$pin_tag'"
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # CONSUMER 1: the example config. Its line is COMMENTED OUT on purpose -- the
@@ -201,6 +260,114 @@ for n in $INSTALLERS; do
     ok "$n composes the pin's registry path ($reg/$nam)"
   else
     bad "$n composes the pin's registry path" "got '$reg/$nam', pin says '$pin_repo'"
+  fi
+done
+
+# ---------------------------------------------------------------------------
+# CONSUMER 3b: the curl-piped image installer, which carries LITERALS.
+#
+# install-nomad-san-docker.sh is run as `curl ... | bash`, so there is no sibling
+# pin for it to read and no safe way to read one -- fetching the pin over the
+# network would add a second remote dependency at install time, and a 404 there
+# reads exactly like an empty value. It therefore writes the pinned values in
+# directly, and this check is what keeps them from drifting: the literals must
+# equal the pin, and none of the four may be behind a `${VAR:-default}`.
+# ---------------------------------------------------------------------------
+for n in $LITERAL_IMAGE_INSTALLERS; do
+  f="$REPO/scripts/$n"
+  if [ ! -f "$f" ]; then
+    bad "$n exists" "not found at $f"
+    continue
+  fi
+
+  defaults="$(grep -nE '^(FIRESTARR_REGISTRY|FIRESTARR_IMAGE_NAME|FIRESTARR_IMAGE_TAG|FIRESTARR_IMAGE_TAG_ARM64)=.*:-' "$f" || true)"
+  if [ -z "$defaults" ]; then
+    ok "$n has no defaulted FireSTARR image value"
+  else
+    bad "$n has no defaulted FireSTARR image value" \
+        "$(echo "$defaults" | head -4 | tr '\n' ' ')"
+  fi
+
+  l_reg="$(grep -E '^FIRESTARR_REGISTRY=' "$f" | head -1 | cut -d'"' -f2)"
+  l_nam="$(grep -E '^FIRESTARR_IMAGE_NAME=' "$f" | head -1 | cut -d'"' -f2)"
+  l_tag="$(grep -E '^FIRESTARR_IMAGE_TAG=' "$f" | head -1 | cut -d'"' -f2)"
+  l_arm="$(grep -E '^FIRESTARR_IMAGE_TAG_ARM64=' "$f" | head -1 | cut -d'"' -f2)"
+
+  if [ -z "$l_reg" ] || [ -z "$l_nam" ] || [ -z "$l_tag" ] || [ -z "$l_arm" ]; then
+    bad "$n literals extract" \
+        "registry='$l_reg' name='$l_nam' tag='$l_tag' arm64='$l_arm' -- a blank reads as agreement below"
+  else
+    ok "$n literals extract (all four non-empty)"
+
+    if [ "$l_reg/$l_nam" = "$pin_repo" ]; then
+      ok "$n's literal registry path equals the pin ($l_reg/$l_nam)"
+    else
+      bad "$n's literal registry path equals the pin" "got '$l_reg/$l_nam', pin says '$pin_repo'"
+    fi
+
+    if [ "$l_tag" = "$pin_tag" ]; then
+      ok "$n's literal tag equals the pin ($l_tag)"
+    else
+      bad "$n's literal tag equals the pin" "got '$l_tag', pin says '$pin_tag'"
+    fi
+
+    if [ "$l_arm" = "$pin_tag" ]; then
+      ok "$n's literal ARM64 tag equals the pin ($l_arm)"
+    else
+      bad "$n's literal ARM64 tag equals the pin" "got '$l_arm', pin says '$pin_tag' (one multi-arch tag serves both)"
+    fi
+  fi
+done
+
+# ---------------------------------------------------------------------------
+# CONSUMER 3c: the binary release tag, in both shapes.
+#
+# The repository-checkout installers read it from the pin and refuse without it.
+# The metal installer is curl-piped, so it carries a literal asserted equal here.
+#
+# WHY THIS MATTERS MORE THAN IT LOOKS: measured 2026-12-01, the old default
+# `unstable-latest` was a real release with ZERO assets, so every asset URL built
+# from it returned 404 while v0.9.29's returned 200. The default was not merely
+# floating -- it was broken, and the only symptom is a failed download part-way
+# through an install.
+# ---------------------------------------------------------------------------
+for n in $BINARY_PIN_READERS; do
+  f="$REPO/scripts/$n"
+  [ -f "$f" ] || { bad "$n exists" "not found at $f"; continue; }
+
+  d="$(grep -nE '^FIRESTARR_BINARY_RELEASE_TAG=.*:-' "$f" || true)"
+  if [ -z "$d" ]; then
+    ok "$n has no defaulted binary release tag"
+  else
+    bad "$n has no defaulted binary release tag" "$(echo "$d" | head -2 | tr '\n' ' ')"
+  fi
+
+  if grep -qE '^FIRESTARR_BINARY_RELEASE_TAG="\$\(firestarr_pin_value FIRESTARR_BINARY_RELEASE_TAG\)"' "$f"; then
+    ok "$n reads the binary release tag from the pin"
+  else
+    bad "$n reads the binary release tag from the pin" \
+        "expected FIRESTARR_BINARY_RELEASE_TAG to be assigned from firestarr_pin_value"
+  fi
+done
+
+for n in $BINARY_LITERAL_INSTALLERS; do
+  f="$REPO/scripts/$n"
+  [ -f "$f" ] || { bad "$n exists" "not found at $f"; continue; }
+
+  d="$(grep -nE '^FIRESTARR_BINARY_RELEASE_TAG=.*:-' "$f" || true)"
+  if [ -z "$d" ]; then
+    ok "$n has no defaulted binary release tag"
+  else
+    bad "$n has no defaulted binary release tag" "$(echo "$d" | head -2 | tr '\n' ' ')"
+  fi
+
+  l_bin="$(grep -E '^FIRESTARR_BINARY_RELEASE_TAG=' "$f" | head -1 | cut -d'"' -f2)"
+  if [ -z "$l_bin" ]; then
+    bad "$n's literal binary release tag extracts" "extraction returned empty"
+  elif [ "$l_bin" = "$pin_binary_tag" ]; then
+    ok "$n's literal binary release tag equals the pin ($l_bin)"
+  else
+    bad "$n's literal binary release tag equals the pin" "got '$l_bin', pin says '$pin_binary_tag'"
   fi
 done
 
