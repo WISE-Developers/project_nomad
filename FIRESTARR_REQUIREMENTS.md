@@ -37,17 +37,29 @@ The national dataset is required for Canadian fire modeling:
 
 ### Container Image
 
-The image is configured via the `FIRESTARR_IMAGE` environment variable (set in `.env` or by the installer). The version shown below is the current default; the actual image used is always determined by `FIRESTARR_IMAGE`.
+The image is configured via the `FIRESTARR_IMAGE` environment variable (set in `.env` or by the installer). The version below is the **pinned** image, and it is the one the installers write.
 
-| Architecture | Default Image |
+| Architecture | Pinned Image |
 |-------------|---------------|
-| x86_64 | `ghcr.io/cwfmf/firestarr/firestarr:main-latest` |
-| ARM64 | `ghcr.io/cwfmf/firestarr/firestarr:main-latest` |
+| x86_64 | `ghcr.io/cwfmf/firestarr/firestarr:0.9.29` |
+| ARM64 | `ghcr.io/cwfmf/firestarr/firestarr:0.9.29` |
 
-`main-latest` is a **moving tag**: it follows the tip of CWFMF's `main` branch, so two
-installs on different days can get different builds. It is what the installers use
-(`FIRESTARR_IMAGE_TAG`, overridable per-arch via `FIRESTARR_IMAGE_TAG_ARM64`). Pin a
-three-part version instead if you need a reproducible deployment.
+One tag serves both architectures: the manifest is multi-arch and Docker selects the
+matching one.
+
+**The tag is pinned and the installers no longer choose it.** It is read from
+`scripts/firestarr-image.pin`, the single source that `.env.example`, the rehearsal
+config and this table are all held equal to by
+`scripts/__tests__/firestarr_image_single_source.test.sh`. If that file is missing or
+incomplete an installer refuses and names what is absent rather than substituting a
+value.
+
+This replaced a `main-latest` default, which **moved**: it followed the tip of CWFMF's
+`main` branch, so two installs on different days could get different engine builds with
+nothing recording which. `main-latest` is not even the newest release build — measured
+2026-12-01 it resolved to a different digest from `0.9.29`. To change the pinned version,
+edit the pin and run the test above; its failures list every place that still needs
+updating.
 
 > **Corrected 2026-11-10.** This table previously named `v0.9.7`, which was wrong twice.
 > No tag in the container registry carries a `v` prefix — all 51 are unprefixed, so

@@ -119,7 +119,24 @@ if [ -f "$SRC_FILE" ] && grep -q "^verify_firestarr_image()" "$SRC_FILE"; then
   # installer wherever it points, including the next rename.
   reg="$(grep -E '^FIRESTARR_REGISTRY=' "$SRC_FILE" | head -1 | cut -d'"' -f2)"
   nam="$(grep -E '^FIRESTARR_IMAGE_NAME=' "$SRC_FILE" | head -1 | cut -d'"' -f2)"
-  tag="$(grep -E '^FIRESTARR_IMAGE_TAG=' "$SRC_FILE" | head -1 | sed 's/.*:-//; s/}.*//')"
+
+  # THE TAG MOVED TO scripts/firestarr-image.pin (2026-12-01) and this extraction
+  # had to follow it. The installer line is now
+  # `FIRESTARR_IMAGE_TAG="$(firestarr_pin_value FIRESTARR_IMAGE_TAG)"`, so the old
+  # `sed 's/.*:-//; s/}.*//'` -- written for a `${VAR:-default}` fallback that no
+  # longer exists -- matched nothing and returned the command substitution ITSELF
+  # as the tag. The ref it built was
+  # `ghcr.io/cwfmf/firestarr/firestarr:FIRESTARR_IMAGE_TAG="$(...)"`, which cannot
+  # resolve, so the live accept check failed while the installer was correct. That
+  # is this file's own recorded trap -- a true result about the wrong subject --
+  # arriving from the other direction: not a stale literal, a stale EXTRACTOR.
+  PIN_FILE="$REPO/scripts/firestarr-image.pin"
+  if [ -f "$PIN_FILE" ]; then
+    tag="$(grep -E '^FIRESTARR_IMAGE_TAG=' "$PIN_FILE" | head -1 | sed 's/^FIRESTARR_IMAGE_TAG=//' | tr -d '"'"'"' \r')"
+  else
+    tag=""
+    bad "the FireSTARR image pin exists at scripts/firestarr-image.pin"
+  fi
   default_ref="$reg/$nam:$tag"
 
   if [ -z "$reg" ] || [ -z "$nam" ] || [ -z "$tag" ]; then
