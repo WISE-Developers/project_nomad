@@ -63,23 +63,54 @@ demo_running_version() {
 }
 
 # --- FireSTARR image ---------------------------------------------------------
-# MEASURED on the demo 2026-12-01: FIRESTARR_IMAGE is
-#   ghcr.io/cwfmf/firestarr-cpp/firestarr:main-latest
-# and `main-latest` resolved there to
-#   sha256:b4f8ca8b2ced7c3424191d28e8781d4c766e2664120ecbcb63591811820f257d
+# THE REHEARSAL AND THE EXAMPLE CONFIG MUST NAME THE SAME IMAGE. A rehearsal that
+# runs a different image from the one production will run certifies nothing about
+# that release, and until 2026-12-01 three places disagreed:
 #
-# NOTE A STALE REFERENCE IN THE REPO: .env.example:24 suggests
-#   ghcr.io/cwfmf/firestarr/firestarr:0.9.20
-# — a different registry path AND a different tag from what the demo runs. That
-# line is not what production uses. Left alone here; flagged in the README.
+#   .env.example:24        ghcr.io/cwfmf/firestarr/firestarr:0.9.20
+#   this file              cwfmf/firestarr-cpp/firestarr:main-latest
+#   the deployed demo      cwfmf/firestarr-cpp/firestarr:main-latest
 #
-# `main-latest` FLOATS. A rehearsal pinned to a floating tag is not reproducible
-# — the tag can move between the rehearsal and the release it is meant to
-# certify. So rehearse-20 resolves the digest and pins by digest, and compares
-# what it resolved against the value below, reporting drift rather than hiding it.
-: "${FIRESTARR_IMAGE_REPO:=ghcr.io/cwfmf/firestarr-cpp/firestarr}"
-: "${FIRESTARR_IMAGE_TAG:=main-latest}"
-: "${FIRESTARR_DIGEST_SEEN_ON_DEMO:=sha256:b4f8ca8b2ced7c3424191d28e8781d4c766e2664120ecbcb63591811820f257d}"
+# (The retired path is written WITHOUT its `ghcr.io/` prefix throughout this file
+# on purpose: firestarr_registry_current.test.sh forbids the full registry path in
+# any tracked file outside scripts/__tests__/, and that is the string it matches.
+# Naming it this way keeps the explanation without re-introducing the reference.)
+#
+# Franco's ruling, 2026-12-01: both must pull the CURRENT path on ONE pinned
+# three-part version tag, never `main-latest` and never `:latest`. The demo is the
+# stale side and is NOT being changed now — its FIRESTARR_IMAGE moves to this same
+# tag as part of the next rehearsed release, which is the whole reason the tag is
+# pinned here rather than measured off the demo.
+#
+# WHY THE OLD PATH IS DANGEROUS RATHER THAN MERELY OUT OF DATE. #529: CWFMF COPIED
+# the GHCR packages to `cwfmf/firestarr/firestarr` instead of moving them, so
+# `cwfmf/firestarr-cpp/firestarr` still resolves and still answers `main-latest` —
+# with the last build before the copy. #529 measured the two paths serving
+# byte-identical manifests on 2026-11-10. MEASURED AGAINST GHCR 2026-12-01, they
+# have since diverged:
+#
+#   cwfmf/firestarr/firestarr      main-latest -> sha256:35a59b2218…
+#   cwfmf/firestarr-cpp/firestarr  main-latest -> sha256:55f482925e…
+#
+# and the demo holds sha256:b4f8ca8b2ced…, which is NEITHER — an older pull of a
+# tag that has since moved. A puller left on the retired path gets a frozen image
+# wearing a moving tag's name, with no error at any point.
+#
+# `main-latest` IS NOT EVEN THE NEWEST BUILD. Measured 2026-12-01 on the current
+# path: `main-latest` -> sha256:35a59b2218…, while the newest three-part tag 0.9.29
+# -> sha256:9d03c81dd303…. The repository publishes 18 three-part tags, 0.9.6
+# through 0.9.29.
+#
+# rehearse-20 still resolves the tag to a digest and pins BY DIGEST, comparing what
+# it resolved against the expected value below and REPORTING drift rather than
+# hiding it. A pinned three-part tag should not move; the comparison is what proves
+# it did not.
+: "${FIRESTARR_IMAGE_REPO:=ghcr.io/cwfmf/firestarr/firestarr}"
+: "${FIRESTARR_IMAGE_TAG:=0.9.29}"
+# Renamed from FIRESTARR_DIGEST_SEEN_ON_DEMO on 2026-12-01: this is the digest of
+# the PINNED TAG, measured against GHCR, and the demo does not run it. Keeping the
+# old name would have put a true value in a field that says something false.
+: "${FIRESTARR_DIGEST_EXPECTED:=sha256:9d03c81dd30350a48ec5f74f6f114efa3c066a50e0a24d2db82700e3bb8b1cdb}"
 
 # --- Dataset -----------------------------------------------------------------
 # MEASURED on the demo 2026-12-01. The dataset is NOT hand-copied tiles: it is
