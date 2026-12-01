@@ -1,6 +1,6 @@
 # Preparing Agency Fuel and Elevation Rasters for FireSTARR
 
-**Applies to:** FireSTARR `CWFMF/firestarr-cpp` (as used by Project Nomad, image `v0.9.7`)
+**Applies to:** FireSTARR `CWFMF/firestarr` (as used by Project Nomad, image `ghcr.io/cwfmf/firestarr/firestarr:0.9.29` — the pinned tag in `scripts/firestarr-image.pin`)
 **Basis:** read from the engine source (`Environment.cpp`, `Util.cpp`, `ConstantGrid.cpp`, `projection.cpp`, `Grid.cpp`), the shipped `fuel.lut` and `settings.ini`, and the repo's own test grids. Recipe tested with GDAL 3.8.4.
 
 ---
