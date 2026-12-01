@@ -35,7 +35,7 @@ if [ "$DRY" = "0" ]; then
         echo "REFUSED: could not pull the FireSTARR image." >&2; exit 1; }
     DIGEST="$($REHEARSE_SSH "docker image inspect '${FIRESTARR_IMAGE_REPO}:${FIRESTARR_IMAGE_TAG}' --format '{{index .RepoDigests 0}}'" 2>/dev/null | sed 's/.*@//' | tr -d '\r\n')"
 else
-    DIGEST="$FIRESTARR_DIGEST_SEEN_ON_DEMO"
+    DIGEST="$FIRESTARR_DIGEST_EXPECTED"
     echo "  DRY RUN — using the recorded digest instead of pulling."
 fi
 
@@ -49,14 +49,15 @@ case "$DIGEST" in
         exit 1 ;;
 esac
 echo "  resolved: ${DIGEST}"
-if [ "$DIGEST" = "$FIRESTARR_DIGEST_SEEN_ON_DEMO" ]; then
-    echo "  matches the digest measured on the demo 2026-12-01."
+if [ "$DIGEST" = "$FIRESTARR_DIGEST_EXPECTED" ]; then
+    echo "  matches the digest measured against GHCR for this pinned tag on 2026-12-01."
 else
-    echo "  DRIFT — the tag has moved since 2026-12-01."
-    echo "    demo then: ${FIRESTARR_DIGEST_SEEN_ON_DEMO}"
-    echo "    now      : ${DIGEST}"
-    echo "  Not an error: this is what pinning is for. The rehearsal proceeds on the"
-    echo "  digest resolved NOW, and this line is the record that it differs."
+    echo "  DRIFT — a PINNED three-part tag has moved, which it should not do."
+    echo "    expected: ${FIRESTARR_DIGEST_EXPECTED}"
+    echo "    now     : ${DIGEST}"
+    echo "  Not fatal here: the rehearsal proceeds on the digest resolved NOW and this"
+    echo "  line is the record that it differs. But on a pinned tag this is worth"
+    echo "  raising before the release, unlike drift on a floating tag."
 fi
 PINNED="${FIRESTARR_IMAGE_REPO}@${DIGEST}"
 echo "  FIRESTARR_IMAGE will be set to the DIGEST form: ${PINNED}"

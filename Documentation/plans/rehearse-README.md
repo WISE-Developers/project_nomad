@@ -30,9 +30,13 @@ not a passed one.
 
 All measured on the running demo on **2026-12-01**, not recalled:
 
-- **FireSTARR image** — `ghcr.io/cwfmf/firestarr-cpp/firestarr:main-latest`,
-  which resolved to `sha256:b4f8ca8b2ced…`. `main-latest` **floats**, so step 20
-  pins by digest and reports drift against that value instead of hiding it.
+- **FireSTARR image** — the demo runs
+  `cwfmf/firestarr-cpp/firestarr:main-latest` (written without its `ghcr.io/`
+  prefix deliberately — `firestarr_registry_current.test.sh` forbids the full
+  registry path in any tracked file outside `scripts/__tests__/`), resolved there to
+  `sha256:b4f8ca8b2ced…`. **That is the stale side, and the rehearsal no longer
+  follows it** — see the correction below. Step 20 still resolves the configured
+  tag to a digest and pins by digest, reporting drift rather than hiding it.
 - **Dataset** — installed by the repo's own `scripts/install-firestarr-dataset.sh`
   from `FIRESTARR_DATASET_INDEX=https://fgmfiles.spyd.com/datasets/nomad/index.json`
   into `generated/grid/100m/{year}/`. Years on the demo: 2023–2026; each year
@@ -47,9 +51,23 @@ All measured on the running demo on **2026-12-01**, not recalled:
 
 ## Two corrections this work produced
 
-- **`.env.example:24` is stale.** It suggests
-  `ghcr.io/cwfmf/firestarr/firestarr:0.9.20` — a different registry path *and* a
-  different tag from what the demo actually runs. Not edited here; flagged.
+- **RESOLVED 2026-12-01 — the image is now pinned in one place and the demo is the
+  stale side.** Franco's ruling: the example config and the rehearsal config must
+  both pull the **current** path on **one pinned three-part version tag**, never
+  `main-latest` and never `:latest`. Both now name
+  **`ghcr.io/cwfmf/firestarr/firestarr:0.9.29`**
+  (`sha256:9d03c81dd303…`), the newest of the 18 three-part tags the repository
+  publishes, measured against GHCR rather than recalled.
+  **The demo was deliberately not changed** — its `FIRESTARR_IMAGE` moves to this
+  same tag as part of the next rehearsed release, so the rehearsal runs the exact
+  image production will then run.
+  Why the old path matters: #529 found CWFMF **copied** rather than moved the GHCR
+  packages, so `firestarr-cpp` still resolves and still answers `main-latest` with
+  the last build before the copy. The two paths served identical manifests on
+  2026-11-10; measured 2026-12-01 they have **diverged**
+  (`main-latest` → `sha256:35a59b2218…` current vs `sha256:55f482925e…` retired),
+  and the demo holds neither. `scripts/__tests__/firestarr_image_single_source.test.sh`
+  now holds the agreement between the two config files.
 - **The runbook's `#10` reference does not resolve.** It cites #10 as the
   prerequisite for bringing the box to the demo's version; `#10` in this repo is
   a closed, unrelated issue. Either it belongs to another repo or it is stale.
