@@ -115,11 +115,42 @@ fi
 #    non-zero when `read` fails, so the real mechanism is CLOSING STDIN: with
 #    `< /dev/null` a prompt takes the non-interactive path instead of hanging
 #    forever against an ssh session with no terminal.
+# 4. PRE-CREATING ${APP} WITH sudo MADE THE INSTALLER REFUSE TO PROCEED. Measured on
+#    a real box 2026-12-02, second attempt: the installer's "directory exists" branch
+#    tries `mv "$INSTALL_DIR" "$INSTALL_DIR.backup"`, which needs write on the PARENT
+#    directory, i.e. root on /opt. The box's sudoers grants exactly
+#    `mkdir -p /opt/*` and `chown * /opt/*` and nothing else, so the move failed with
+#    "Permission denied" and the install stopped having downloaded the tarball.
+#    `sudo mv` is refused outright, and `chown` cannot be used on /opt ITSELF because
+#    the permitted pattern is `/opt/*`, which does not match `/opt`.
+#
+#    So the directory is NOT pre-created any more. The installer creates it, which
+#    means its backup branch is never entered, and the rehearsal needs no sudo at
+#    all. The box contract changes instead: /opt must be WRITABLE BY THE LOGIN USER.
+#    That is also closer to production, where /opt/nomad-app is owned by the app
+#    user -- deploy.sh carries a repair_ownership step for precisely this.
 echo "Installing Nomad ${VER} on ${REHEARSE_HOST_LABEL} via the committed installer..."
 $REHEARSE_SSH "set -e
-  sudo mkdir -p '${APP}' '${DATA}'
-  sudo chown -R \"\$(id -u):\$(id -g)\" '${APP}' '${DATA}'
-  cd '${APP}'
+  PARENT=\"\$(dirname '${APP}')\"
+  if [ ! -w \"\$PARENT\" ]; then
+    echo \"REFUSED: \$PARENT is not writable by \$(id -un).\" >&2
+    echo '  The rehearsal box must have the parent of ${APP} WRITABLE BY THE LOGIN' >&2
+    echo '  USER. sudo is deliberately NOT used here: pre-creating ${APP} with sudo' >&2
+    echo '  makes the installer try to mv it aside, which needs root on that parent' >&2
+    echo '  and fails after the download, leaving a half-made install.' >&2
+    exit 1
+  fi
+  if [ -e '${APP}' ]; then
+    echo 'REFUSED: ${APP} already exists, so the installer would try to back it up by' >&2
+    echo '  moving it aside. This step requires the installer to CREATE it, on a' >&2
+    echo '  genuinely bare box.' >&2
+    exit 1
+  fi
+  mkdir -p '${DATA}'
+  # The installer resolves INSTALL_DIR to an absolute path, so where it is RUN from
+  # does not affect where it installs. Run it from the home directory to avoid
+  # leaving a downloaded script in the shared parent.
+  cd \"\$HOME\"
   curl_or_wget() {
     if command -v curl >/dev/null 2>&1; then curl -fsSL \"\$1\" -o \"\$2\"
     elif command -v wget >/dev/null 2>&1; then wget -qO \"\$2\" \"\$1\"
