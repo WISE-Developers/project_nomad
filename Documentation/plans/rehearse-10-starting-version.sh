@@ -39,8 +39,20 @@ echo "  CONTROL: that value came from /app/VERSION inside the demo's container,"
 echo "           not from this script and not from the board."
 
 # --- what will be installed ---------------------------------------------------
+# THIS LINE USED TO LIE, measured on a real box 2026-12-02. It printed
+# "will install ghcr.io/wise-developers/project_nomad/nomad:${VER}" as though the
+# installer pulled the published image. It does not: the v0.71.0 SAN docker
+# installer runs `docker compose build` and has no pull path for the app image and
+# no NOMAD_APP_IMAGE knob, so it BUILDS from the source tarball and tags the result
+# `nomad:latest`. The demo, by contrast, is upgraded by deploy.sh, which pulls the
+# published artefact. So the box matches the demo's VERSION STRING and its source
+# tree, not its binary.
 IMAGE="ghcr.io/wise-developers/project_nomad/nomad:${VER}"
-echo "  will install : ${IMAGE}"
+echo "  target version : ${VER}  (published image for reference: ${IMAGE})"
+echo "  NOTE: this installer BUILDS the app image from the ${VER} source tarball and"
+echo "        tags it nomad:latest. It does not pull the published image, and has no"
+echo "        option to. The box therefore starts at the demo's version and source"
+echo "        tree, but not at the demo's binary."
 
 if [ "$DRY" = "1" ]; then
     echo "DRY RUN — nothing was sent to the box."
@@ -80,6 +92,15 @@ fi
 #    a failed rehearsal, not as a fixable script bug, which is the expensive way to
 #    learn it.
 #
+# 3. INSTALL_DIR WAS NOT SET, so the tree landed one directory deeper than every
+#    later step looks. Measured on a real box: the installer defaults INSTALL_DIR to
+#    `./project_nomad`, so running it from ${APP} extracted to
+#    `/opt/nomad-app/project_nomad` and wrote the .env there. Step 30's check 2
+#    reads `${APP}/.env` and its check 1 does `cd ${APP}`, so both would have been
+#    pointed at a path that does not exist -- and `cd` failing is not the same error
+#    as a check failing, so the acceptance run would have been confusing rather than
+#    conclusive. `INSTALL_DIR='${APP}'` is now passed explicitly.
+#
 # 2. `--non-interactive` WAS A FLAG THAT DOES NOTHING. That installer has no
 #    argument parsing at all -- no `case` on `$1`, no `while`/`shift` -- so the flag
 #    was silently ignored and bought exactly nothing, while reading like a
@@ -105,6 +126,7 @@ $REHEARSE_SSH "set -e
   FIRESTARR_EXECUTION_MODE='${FIRESTARR_EXECUTION_MODE}' \
   NOMAD_DATA_PATH='${DATA}' \
   FIRESTARR_DATASET_PATH='${FIRESTARR_DATASET_PATH}' \
+  INSTALL_DIR='${APP}' \
   VERSION='v${VER}' \
   ./install-nomad-san-docker.sh < /dev/null" || {
     echo "The installer did not complete. Nothing here retries it: read its output." >&2
