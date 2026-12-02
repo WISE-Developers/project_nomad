@@ -66,6 +66,59 @@ if [ "$DRY" = "1" ]; then
     exit 0
 fi
 
+# --- THE BOX'S SHAPE, FIRST, BEFORE ANYTHING IS DOWNLOADED OR BUILT -----------
+# Franco 2026-12-02: "Add RAM and CPU to the box contract and to step 10's
+# preflight checks, so an undersized box fails at the start instead of thrashing."
+#
+# The third box failed by thrashing: 1970 MB against the demo's 7746, load average
+# 22, ssh timing out during banner exchange, forty minutes into a build that could
+# never finish. An undersized box has to be caught in the first seconds, not
+# discovered when the instrument stops answering.
+#
+# Read as two separate values, each with its own refusal, because "could not
+# measure" and "measured and too small" are different faults: an empty read from a
+# broken command would otherwise compare as 0 and refuse with a confident number
+# it never obtained.
+echo "Checking the box's shape against the demo's..."
+BOX_RAM_MB="$($REHEARSE_SSH "free -m | awk '/^Mem:/{print \$2}'" 2>/dev/null | tr -d '\r\n')"
+BOX_CPUS="$($REHEARSE_SSH "nproc" 2>/dev/null | tr -d '\r\n')"
+
+case "$BOX_RAM_MB" in
+    ''|*[!0-9]*)
+        echo "REFUSED: could not read the box's memory (got '${BOX_RAM_MB:-<empty>}')." >&2
+        echo "  This is NOT 'the box is too small' — it is 'the check did not run'." >&2
+        exit 1 ;;
+esac
+case "$BOX_CPUS" in
+    ''|*[!0-9]*)
+        echo "REFUSED: could not read the box's CPU count (got '${BOX_CPUS:-<empty>}')." >&2
+        echo "  This is NOT 'the box is too small' — it is 'the check did not run'." >&2
+        exit 1 ;;
+esac
+
+echo "  box : ${BOX_RAM_MB} MB RAM, ${BOX_CPUS} CPU(s)"
+echo "  need: ${MIN_BOX_RAM_MB} MB RAM, ${MIN_BOX_CPUS} CPU(s)   (demo measured 7746 MB / 4 CPUs)"
+
+SHAPE_BAD=0
+if [ "$BOX_RAM_MB" -lt "$MIN_BOX_RAM_MB" ]; then
+    echo "REFUSED: ${BOX_RAM_MB} MB of RAM is below the ${MIN_BOX_RAM_MB} MB floor." >&2
+    echo "  The installer BUILDS the application image on this box — npm ci for the" >&2
+    echo "  frontend plus a Debian layer carrying GDAL. A 2 GB box does not fail" >&2
+    echo "  cleanly at that; it thrashes until ssh stops answering." >&2
+    SHAPE_BAD=1
+fi
+if [ "$BOX_CPUS" -lt "$MIN_BOX_CPUS" ]; then
+    echo "REFUSED: ${BOX_CPUS} CPU(s) is below the ${MIN_BOX_CPUS} the demo has." >&2
+    echo "  A rehearsal on a differently-shaped box rehearses a different upgrade," >&2
+    echo "  and shape includes this." >&2
+    SHAPE_BAD=1
+fi
+[ "$SHAPE_BAD" -eq 0 ] || {
+    echo "  Ask for a box mirroring the demo. Nothing has been sent to this one." >&2
+    exit 1
+}
+echo "  PASS — the box mirrors the demo closely enough to rehearse on."
+
 # --- refuse to clobber an existing install ------------------------------------
 # A rehearsal box is cheap, but silently reinstalling over a half-finished state
 # is how a rehearsal measures the wrong thing.
