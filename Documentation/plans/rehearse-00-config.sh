@@ -105,6 +105,25 @@ demo_running_version() {
 # it resolved against the expected value below and REPORTING drift rather than
 # hiding it. A pinned three-part tag should not move; the comparison is what proves
 # it did not.
+# --- the production upgrade path ----------------------------------------------
+# Franco's ruling 2026-12-02: step 10 must leave the box on the PUBLISHED app image,
+# pulled by the same deploy.sh production uses, not on the installer's local build.
+#
+# MEASURED, all on 2026-12-02, because every value here is the kind that goes stale
+# silently:
+#   - the demo's /opt/nomad-app IS a git work tree, HEAD 757be0d, branch main
+#   - origin/main's package.json version is 0.71.0, and tag v0.71.0 IS 757be0d
+#   - the published image ghcr.io/wise-developers/project_nomad/nomad:0.71.0
+#     resolves to the digest below; a control tag 9.99.99-control returned 404,
+#     so that 200 discriminates
+#
+# deploy.sh reads the version out of package.json in the tree it has pulled and
+# pulls ${repo}:${version}, so cloning main is what makes it land on 0.71.0. If
+# main moves past the demo, step 10's own version check fails loudly rather than
+# rehearsing the wrong upgrade.
+: "${DEPLOY_BRANCH:=main}"
+: "${EXPECTED_APP_DIGEST:=sha256:a4e63828110ae3a65f7eb62d814b4b511e29270aff162e08b000e4b8aa21d629}"
+
 : "${FIRESTARR_IMAGE_REPO:=ghcr.io/cwfmf/firestarr/firestarr}"
 : "${FIRESTARR_IMAGE_TAG:=0.9.29}"
 # Renamed from FIRESTARR_DIGEST_SEEN_ON_DEMO on 2026-12-01: this is the digest of

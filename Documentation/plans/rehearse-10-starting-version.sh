@@ -51,8 +51,15 @@ IMAGE="ghcr.io/wise-developers/project_nomad/nomad:${VER}"
 echo "  target version : ${VER}  (published image for reference: ${IMAGE})"
 echo "  NOTE: this installer BUILDS the app image from the ${VER} source tarball and"
 echo "        tags it nomad:latest. It does not pull the published image, and has no"
-echo "        option to. The box therefore starts at the demo's version and source"
-echo "        tree, but not at the demo's binary."
+echo "        option to — so the installer alone leaves the box at the demo's version"
+echo "        and source tree, but NOT at the demo's binary."
+echo "  SO THIS STEP DOES NOT STOP THERE. After the installer it converts ${APP} into"
+echo "        a git work tree at origin/${DEPLOY_BRANCH} and runs the SHIPPED"
+echo "        scripts/deploy.sh, which pulls the published image, and then asserts the"
+echo "        running image's digest equals:"
+echo "          ${EXPECTED_APP_DIGEST}"
+echo "        A version string is not an artefact; the digest is what tells a pulled"
+echo "        image from a locally built one."
 
 if [ "$DRY" = "1" ]; then
     echo "DRY RUN — nothing was sent to the box."
@@ -133,6 +140,52 @@ $REHEARSE_SSH "set -e
     exit 1
 }
 
+# --- make the box a git work tree, because deploy.sh IS the production path ----
+# Franco's ruling 2026-12-02: the box must end on the PUBLISHED image, pulled by
+# the same deploy.sh the demo is upgraded with — not on the installer's local build.
+#
+# WHY A GIT TREE IS REQUIRED AND NOT A PREFERENCE. deploy.sh runs
+# `git rev-parse --short HEAD` under `set -euo pipefail` with NO handling for a
+# non-repository, so on the installer's tarball extract it aborts on its first
+# real command. Measured, not assumed: there is no `--git-dir` probe, no
+# `is-inside-work-tree` guard and no "not a git repo" branch anywhere in it.
+#
+# AND THIS MAKES THE BOX MATCH PRODUCTION RATHER THAN DIVERGE FROM IT. Measured on
+# the demo the same day: /opt/nomad-app IS a git work tree, HEAD 757be0d, branch
+# main, package.json 0.71.0. Measured against the remote: origin/main's
+# package.json is 0.71.0 and tag v0.71.0 is 757be0d — the same commit. So cloning
+# main here reproduces the demo's shape exactly, and deploy.sh then reads 0.71.0
+# out of package.json and pulls that published tag.
+#
+# `git reset --hard` does not remove untracked files, so the installer's .env
+# survives it. That matters: deploy.sh refuses without .env's required keys.
+echo "Converting ${APP} into a git work tree at origin/${DEPLOY_BRANCH} (deploy.sh requires one)..."
+$REHEARSE_SSH "set -e
+  cd '${APP}'
+  if [ ! -d .git ]; then
+    git init -q
+    git remote add origin 'https://github.com/WISE-Developers/project_nomad.git'
+  fi
+  git fetch -q --depth 1 origin '${DEPLOY_BRANCH}'
+  git reset -q --hard FETCH_HEAD
+  git checkout -q -B '${DEPLOY_BRANCH}' FETCH_HEAD
+  git branch -q --set-upstream-to='origin/${DEPLOY_BRANCH}' '${DEPLOY_BRANCH}' 2>/dev/null || true
+  echo \"  HEAD now: \$(git rev-parse --short HEAD) on \$(git rev-parse --abbrev-ref HEAD)\"
+  echo \"  package.json version: \$(sed -n 's/.*\\\"version\\\"[[:space:]]*:[[:space:]]*\\\"\\([^\\\"]*\\)\\\".*/\\1/p' package.json | head -1)\"
+  test -f .env || { echo 'REFUSED: the installer left no .env, so deploy.sh would refuse' >&2; exit 1; }
+" || { echo "Could not make ${APP} a git work tree." >&2; exit 1; }
+
+# --- the production upgrade path, run for real --------------------------------
+echo "Running the SHIPPED deploy.sh so the box pulls the published image..."
+$REHEARSE_SSH "set -e
+  cd '${APP}'
+  test -x scripts/deploy.sh || chmod +x scripts/deploy.sh
+  ./scripts/deploy.sh --branch '${DEPLOY_BRANCH}' < /dev/null
+" || {
+    echo "deploy.sh did not complete. Nothing here retries it: read its output." >&2
+    exit 1
+}
+
 # --- prove the starting version, on the box ----------------------------------
 echo "Verifying the installed version ON THE BOX, with a control..."
 GOT="$($REHEARSE_SSH "docker exec ${CONTAINER} cat /app/VERSION" 2>/dev/null | tr -d '\r\n')"
@@ -143,5 +196,41 @@ if [ -n "$GOT" ] && [ "$GOT" = "$VER" ]; then
 else
     echo "FAIL — the box is NOT at the demo's version. A rehearsal from here measures" >&2
     echo "       a different upgrade, so it does not count." >&2
+    exit 1
+fi
+
+# --- prove it is the PUBLISHED artefact, not a local build --------------------
+# A version string is not an artefact. The first run of this step built the image
+# from source and tagged it `nomad:latest`, and /app/VERSION read 0.71.0 all the
+# same — so the version check above passed while the box ran a different binary
+# from production. This is the check that tells those two apart.
+#
+# RepoDigests IS A FIELD OF THE IMAGE, NOT THE CONTAINER. `docker inspect
+# <container> --format '{{index .RepoDigests 0}}'` always errors, and its error
+# reads exactly like an ABSENT digest — which is the "built locally, not pulled"
+# verdict this check exists to detect. So resolve the image id first, then inspect
+# the IMAGE. (Recorded in the deployment runbook from 2026-11-17.)
+echo "Verifying the RUNNING image is the published one, by digest..."
+IMG="$($REHEARSE_SSH "docker inspect ${CONTAINER} --format '{{.Image}}'" 2>/dev/null | tr -d '\r\n')"
+RUN_DIGEST="$($REHEARSE_SSH "docker image inspect '${IMG}' --format '{{index .RepoDigests 0}}'" 2>/dev/null | tr -d '\r\n')"
+RUN_DIGEST="${RUN_DIGEST##*@}"
+echo "  running image id : ${IMG:-<empty>}"
+echo "  running digest   : ${RUN_DIGEST:-<empty>}"
+echo "  expected digest  : ${EXPECTED_APP_DIGEST}"
+case "$RUN_DIGEST" in
+    sha256:*) : ;;
+    *)
+        echo "FAIL — no digest on the running image (got '${RUN_DIGEST:-<empty>}')." >&2
+        echo "       An image with NO RepoDigests was built locally and never pulled," >&2
+        echo "       which is exactly the state this check exists to catch." >&2
+        exit 1 ;;
+esac
+if [ "$RUN_DIGEST" = "$EXPECTED_APP_DIGEST" ]; then
+    echo "PASS — the box runs the published image, pulled, by digest."
+else
+    echo "FAIL — the running image is not the published one." >&2
+    echo "       running  : ${RUN_DIGEST}" >&2
+    echo "       expected : ${EXPECTED_APP_DIGEST}" >&2
+    echo "       Either deploy.sh built instead of pulling, or the published tag moved." >&2
     exit 1
 fi
