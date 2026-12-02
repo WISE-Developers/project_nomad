@@ -60,7 +60,33 @@ fi
 
 # --- install ------------------------------------------------------------------
 # The installer is the repo's own, so the rehearsal exercises the shipped path
-# rather than a parallel one invented here.
+# rather than a parallel one invented here. And it is fetched at the RELEASE TAG of
+# the demo's version, not from dev: the box must start where production is, so it
+# must be built by the installer production was built by.
+#
+# TWO DEFECTS FIXED 2026-12-02, both found by reading the v0.71.0 installer itself
+# before any box existed. Each would have cost a full restart on a fresh box,
+# because a rehearsal with a hand-patched step does not count.
+#
+# 1. THE VERSION VARIABLE WAS THE WRONG NAME, so the pin did nothing. This passed
+#    `NOMAD_VERSION`, which that installer never reads. It reads `VERSION`
+#    (`VERSION="${VERSION:-latest}"`), and on `latest` it calls the GitHub API for
+#    the newest RELEASE tag -- which is whatever `main` has published, NOT
+#    necessarily the demo's version. So the box would have been built at the wrong
+#    starting version while every variable looked set. The documented form carries
+#    the `v` prefix (`VERSION=v0.4.2`), matching the git tag rather than the image
+#    tag, which is the same prefix asymmetry recorded in scripts/firestarr-image.pin.
+#    Step 10's own verification WOULD have caught the result and exited 1 -- but as
+#    a failed rehearsal, not as a fixable script bug, which is the expensive way to
+#    learn it.
+#
+# 2. `--non-interactive` WAS A FLAG THAT DOES NOTHING. That installer has no
+#    argument parsing at all -- no `case` on `$1`, no `while`/`shift` -- so the flag
+#    was silently ignored and bought exactly nothing, while reading like a
+#    guarantee. It DOES prompt for the compose project name, and its prompt returns
+#    non-zero when `read` fails, so the real mechanism is CLOSING STDIN: with
+#    `< /dev/null` a prompt takes the non-interactive path instead of hanging
+#    forever against an ssh session with no terminal.
 echo "Installing Nomad ${VER} on ${REHEARSE_HOST_LABEL} via the committed installer..."
 $REHEARSE_SSH "set -e
   sudo mkdir -p '${APP}' '${DATA}'
@@ -79,8 +105,8 @@ $REHEARSE_SSH "set -e
   FIRESTARR_EXECUTION_MODE='${FIRESTARR_EXECUTION_MODE}' \
   NOMAD_DATA_PATH='${DATA}' \
   FIRESTARR_DATASET_PATH='${FIRESTARR_DATASET_PATH}' \
-  NOMAD_VERSION='${VER}' \
-  ./install-nomad-san-docker.sh --non-interactive" || {
+  VERSION='v${VER}' \
+  ./install-nomad-san-docker.sh < /dev/null" || {
     echo "The installer did not complete. Nothing here retries it: read its output." >&2
     exit 1
 }
