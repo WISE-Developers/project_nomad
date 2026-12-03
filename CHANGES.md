@@ -4,10 +4,58 @@ Auto-generated from git history. Do not edit manually.
 
 ---
 
-## v0.71.0
+## v0.72.0
+
+### 2026-12-03
+
+- [`fec28e7`](https://github.com/WISE-Developers/project_nomad/commit/fec28e7da83efe2bf57490cc472786449288848d) Merge pull request #618 from WISE-Developers/dev — *Franco Nogarin, 10:13*
+
+### 2026-12-01
+
+- [`49a5f07`](https://github.com/WISE-Developers/project_nomad/commit/49a5f07ae0c2ce66cd0e0d1305a5bbc2beca19d7) chore: dev v0.71.10 [release-bot] — *github-actions[bot], 20:49*
+- [`069a951`](https://github.com/WISE-Developers/project_nomad/commit/069a9519306411ef35f49c9dc9c8bbf168862543) Merge branch 'chore/firestarr-pin-rest-of-class' into dev — *Franco Nogarin, 14:48*
+- [`a70f842`](https://github.com/WISE-Developers/project_nomad/commit/a70f842695aa2fae448e60ff4d12da464789acc7) Pin the rest of the FireSTARR class: the curl-piped installer and the binary release — *Franco Nogarin, 14:48*
+- [`b68b0ec`](https://github.com/WISE-Developers/project_nomad/commit/b68b0ec0bdc8675a222dbc1d30e01b3ab8d44b3d) chore: dev v0.71.9 [release-bot] — *github-actions[bot], 18:39*
+- [`b7806d0`](https://github.com/WISE-Developers/project_nomad/commit/b7806d014b3c1121b3fa4eeb9b15a9c6c7ad216b) Merge branch 'chore/firestarr-single-source' into dev — *Franco Nogarin, 12:37*
+- [`c215395`](https://github.com/WISE-Developers/project_nomad/commit/c215395a9c3fd8d86632daa6e22d53a693c09f76) Single-source the FireSTARR image: the installers read a pin and refuse without it — *Franco Nogarin, 12:37*
+- [`e666bed`](https://github.com/WISE-Developers/project_nomad/commit/e666bed1bf5006260a538d872bfed70c07d14eaa) chore: dev v0.71.8 [release-bot] — *github-actions[bot], 18:04*
+- [`6eb295a`](https://github.com/WISE-Developers/project_nomad/commit/6eb295a803866d772fc782d72c70e1f3273ff672) Merge branch 'chore/firestarr-image-pin-0.9.29' into dev — *Franco Nogarin, 12:04*
+- [`fd254d4`](https://github.com/WISE-Developers/project_nomad/commit/fd254d48aef5191f73e3ce0d24d18a641f5c9ab6) Pin the example config and the rehearsal config to one FireSTARR release tag — *Franco Nogarin, 12:03*
+- [`5be2dee`](https://github.com/WISE-Developers/project_nomad/commit/5be2dee0be27ec3d14c8620db91e7cc112a64f0e) chore: dev v0.71.7 [release-bot] — *github-actions[bot], 16:36*
+- [`a125341`](https://github.com/WISE-Developers/project_nomad/commit/a125341d2630e8e46adf1aa247d086653e29702b) Merge chore/rehearsal-scripts: the rehearsal procedure is committed scripts, not prose — *Franco Nogarin, 10:36*
+- [`79c559a`](https://github.com/WISE-Developers/project_nomad/commit/79c559a47572d8490c227f39d2fa1e5655f19e09) Rehearsal scripts: everything a test box needs, committed before any box exists — *Franco Nogarin, 10:36*
+- [`930bcc2`](https://github.com/WISE-Developers/project_nomad/commit/930bcc2f211d9490a0f6d980f7dd92b11a724da5) chore: dev v0.71.6 [release-bot] — *github-actions[bot], 13:43*
+- [`8e7ec2a`](https://github.com/WISE-Developers/project_nomad/commit/8e7ec2a70494bdf3eb35a6c7250956e1e27cf384) Merge fix/619-pin-cross-spawn: cross-spawn pinned to >=7.1.0 across the shipped tree — *Franco Nogarin, 07:42*
+- [`d20c652`](https://github.com/WISE-Developers/project_nomad/commit/d20c6529edd1a6ee6cae1e3c1d214641d85cd189) #619 pin cross-spawn to >=7.1.0 with a root overrides entry — *Franco Nogarin, 07:42*
+- [`06473d2`](https://github.com/WISE-Developers/project_nomad/commit/06473d239290c7220a761c4fdb7019379d061d4b) chore: dev v0.71.5 [release-bot] — *github-actions[bot], 13:15*
+- [`3830557`](https://github.com/WISE-Developers/project_nomad/commit/383055746c66a5dc13a9f3085c981ba5bfaedea5) Merge fix/580-concurrency-by-sha: concurrency keyed on the commit with no cancellation, so no superseded run can publish All tests — *Franco Nogarin, 07:15*
+- [`a0bba74`](https://github.com/WISE-Developers/project_nomad/commit/a0bba74a5b08af1b597bf69907a9eed907360b9f) #580 key concurrency on the commit and stop cancelling, so no corpse can publish All tests — *Franco Nogarin, 07:15*
+
+### 2026-11-30
+
+- [`606552d`](https://github.com/WISE-Developers/project_nomad/commit/606552df493f387e37e43c929b4837e246b007ec) chore: dev v0.71.4 [release-bot] — *github-actions[bot], 20:27*
+- [`0e6fe2a`](https://github.com/WISE-Developers/project_nomad/commit/0e6fe2a97b2d12b5e84078230ccf2bebc01e8c89) Merge fix/580-duplicate-push-run: the All tests required check is no longer published by a superseded push run — *Franco Nogarin, 14:27*
+- [`964c450`](https://github.com/WISE-Developers/project_nomad/commit/964c450e4642510bf25c2c6c4622b5e59e1bf226) #580 the false red required check is fixed at the trigger, not at the gate — *Franco Nogarin, 14:27*
+
+### 2026-11-27
+
+- [`b13bcc3`](https://github.com/WISE-Developers/project_nomad/commit/b13bcc30a0039c842ede32edc0a1ccd33110daec) chore: dev v0.71.3 [release-bot] — *github-actions[bot], 13:59*
+- [`7e827d6`](https://github.com/WISE-Developers/project_nomad/commit/7e827d6a0da283b40276a1c7e404b5cf9b442300) Merge docs/agency-raster-zone-suffix into dev — *Franco Nogarin, 07:59*
+- [`15c4be4`](https://github.com/WISE-Developers/project_nomad/commit/15c4be44e6208deb7a647df7d571bc6cfc8adc9a) docs: agency raster guide uses the {zone}_{half} grid naming Nomad requires — *Franco Nogarin, 07:59*
+- [`58b6bd4`](https://github.com/WISE-Developers/project_nomad/commit/58b6bd4e04a34101041659c50d5889f2098dbfe7) chore: dev v0.71.2 [release-bot] — *github-actions[bot], 13:53*
+- [`71d7c07`](https://github.com/WISE-Developers/project_nomad/commit/71d7c07d92b817eb79811ddb082885860d652b7b) Merge docs/agency-raster-preparation into dev — *Franco Nogarin, 07:53*
+- [`35df708`](https://github.com/WISE-Developers/project_nomad/commit/35df70875016fe63547dcf08c3bd9c39ba7bab76) docs: add the agency fuel and elevation raster preparation guide — *Franco Nogarin, 07:53*
+- [`768b08c`](https://github.com/WISE-Developers/project_nomad/commit/768b08c04b55a3b91495faf5617547732749f435) chore: dev v0.71.1 [release-bot] — *github-actions[bot], 12:00*
+- [`85cfa64`](https://github.com/WISE-Developers/project_nomad/commit/85cfa649f0682cba17d44dc4c9ac7c5249b8a0aa) Merge pull request #604 from WISE-Developers/fix/582-preflight-jobs-db-path — *Franco Nogarin, 06:00*
+
+### 2026-11-26
+
+- [`6ece484`](https://github.com/WISE-Developers/project_nomad/commit/6ece484d7ed351fe5ce3470efdacf47cfad86958) #582: restore docker-mode coverage the mode switch removed, and de-flake the dry-run guard — *Franco Nogarin, 12:13*
+- [`4a4974a`](https://github.com/WISE-Developers/project_nomad/commit/4a4974af1098369c8c0e0a0b04520abafdbfbd4d) #582: preflight_jobs resolves the database from the mount, not from a host-read container variable — *Franco Nogarin, 10:49*
 
 ### 2026-11-25
 
+- [`757be0d`](https://github.com/WISE-Developers/project_nomad/commit/757be0dc6ca1eb4723ec63d45ae2bec19ae28507) chore: release v0.71.0 [release-bot] — *github-actions[bot], 16:14*
 - [`5c12e92`](https://github.com/WISE-Developers/project_nomad/commit/5c12e92dc9968b8f50b5819285a6393fa4cda281) Merge pull request #581 from WISE-Developers/dev — *Franco Nogarin, 10:13*
 - [`819443f`](https://github.com/WISE-Developers/project_nomad/commit/819443f9c435c0e5023680cdc9236543fa27a20a) chore: dev v0.70.1 [release-bot] — *github-actions[bot], 15:25*
 - [`94bec55`](https://github.com/WISE-Developers/project_nomad/commit/94bec557e5f9341234227a9faa07893bc645ae98) Merge fix/572-helpers-nested-in-main into dev — *Franco Nogarin, 09:25*
