@@ -38,7 +38,29 @@ set -u
 : "${DATA:=/opt/nomad}"
 : "${DB:=/opt/nomad/nomad.db}"
 : "${CONTAINER:=nomad}"
-: "${HOSTPORT:=53000}"
+# THE PUBLISHED HOST PORT IS DERIVED, NOT DECLARED. This used to default to
+# 53000 and that number is the DEMO's mapping (measured: the demo publishes
+# 3001/tcp -> 127.0.0.1:53000). A fresh install publishes 3901, because
+# docker-compose.yaml maps "${NOMAD_FRONTEND_HOST_PORT}:3001". So on box 4 the
+# health check curled a port with no listening socket and reported a backend
+# that was answering HTTP 200 as down. Left EMPTY on purpose: an operator may
+# still override it, and absence makes the check derive instead of guess.
+: "${HOSTPORT:=}"
+
+# Derive the host port the container actually publishes, ON the box. Prints the
+# port and returns 0, or prints nothing and returns 1. IT DOES NOT FALL BACK:
+# a silent default here gave the OPPOSITE of the truth rather than a vaguer
+# version of it, which is the whole reason this function exists.
+derive_host_port() {
+    local mapped
+    mapped="$($REHEARSE_SSH "docker port '${CONTAINER}' 3001" 2>/dev/null < /dev/null \
+              | head -1 | sed 's/.*://' | tr -d ' \r\n')"
+    case "${mapped}" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    printf '%s\n' "${mapped}"
+    return 0
+}
 : "${COMPOSE_PROJECT_NAME:=nomad-app}"
 
 # --- Modes -------------------------------------------------------------------
@@ -105,6 +127,48 @@ demo_running_version() {
 # it resolved against the expected value below and REPORTING drift rather than
 # hiding it. A pinned three-part tag should not move; the comparison is what proves
 # it did not.
+# --- the production upgrade path ----------------------------------------------
+# Franco's ruling 2026-12-02: step 10 must leave the box on the PUBLISHED app image,
+# pulled by the same deploy.sh production uses, not on the installer's local build.
+#
+# MEASURED, all on 2026-12-02, because every value here is the kind that goes stale
+# silently:
+#   - the demo's /opt/nomad-app IS a git work tree, HEAD 757be0d, branch main
+#   - origin/main's package.json version is 0.71.0, and tag v0.71.0 IS 757be0d
+#   - the published image ghcr.io/wise-developers/project_nomad/nomad:0.71.0
+#     resolves to the digest below; a control tag 9.99.99-control returned 404,
+#     so that 200 discriminates
+#
+# deploy.sh reads the version out of package.json in the tree it has pulled and
+# pulls ${repo}:${version}, so cloning main is what makes it land on 0.71.0. If
+# main moves past the demo, step 10's own version check fails loudly rather than
+# rehearsing the wrong upgrade.
+# --- THE BOX MUST MIRROR THE DEMO'S SHAPE, AND SHAPE INCLUDES MEMORY ----------
+# Added 2026-12-02 after a box that met every written term was still the wrong box.
+#
+# MEASURED, both the same day: the demo has 7746 MB of RAM and 4 CPUs at load 0.06.
+# The third rehearsal box had 1970 MB, 34 MB available, and a load average of 22,
+# with ssh timing out during banner exchange. The installer BUILDS the application
+# image locally -- npm ci for the frontend plus a Debian layer carrying GDAL -- and
+# 2 GB cannot do it.
+#
+# THE CONTRACT NAMED 40 GB OF DISK AND NEVER NAMED RAM OR CPU, so nothing went red
+# and nothing could have: there was no check to fail. An instrument cannot catch
+# what the specification never mentions, which is worse than a wrong instrument --
+# a wrong instrument can be caught by a control, a missing term leaves a clean
+# sheet with a hole in it. The runbook's own principle was being broken in a
+# dimension nobody had written down: a rehearsal on a differently-shaped box
+# rehearses a different upgrade.
+#
+# The floor is below the demo's measured 7746 MB on purpose: providers report
+# slightly less than the advertised size, so an 8 GB box must not fail a check
+# aimed at catching a 2 GB one.
+: "${MIN_BOX_RAM_MB:=7000}"
+: "${MIN_BOX_CPUS:=4}"
+
+: "${DEPLOY_BRANCH:=main}"
+: "${EXPECTED_APP_DIGEST:=sha256:a4e63828110ae3a65f7eb62d814b4b511e29270aff162e08b000e4b8aa21d629}"
+
 : "${FIRESTARR_IMAGE_REPO:=ghcr.io/cwfmf/firestarr/firestarr}"
 : "${FIRESTARR_IMAGE_TAG:=0.9.29}"
 # Renamed from FIRESTARR_DIGEST_SEEN_ON_DEMO on 2026-12-01: this is the digest of
@@ -130,6 +194,12 @@ demo_running_version() {
 # Years to install. One year is enough for an upgrade rehearsal and is a far
 # smaller download; set to "2023 2024 2025 2026" to mirror the demo exactly.
 : "${REHEARSE_DATASET_YEARS:=2026}"
+
+# Where the dataset archives are downloaded to ON THE BOX. This is not a
+# convenience: with FIRESTARR_DOWNLOAD_DIR unset the installer PROMPTS for a
+# folder, and a prompt with no tty ends the step. Kept off ${DATA} root so the
+# 3 GB archive never sits inside a directory the dataset checks walk.
+: "${REHEARSE_DOWNLOAD_DIR:=/opt/nomad/_archives}"
 
 # --- GDAL --------------------------------------------------------------------
 # THERE IS NOTHING TO SET UP, and that is a finding rather than an omission.

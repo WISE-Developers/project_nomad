@@ -26,6 +26,33 @@ Every step takes `--dry-run`. `30` also takes `--skip-interactive`, which makes
 it exit **2 (INCOMPLETE)** rather than claiming acceptance — a skipped check is
 not a passed one.
 
+## The box contract
+
+Everything the box must have. **Step 10 now enforces the first two itself and
+refuses in the first seconds**, because the box that broke this did not fail — it
+*thrashed*, for forty minutes, until ssh stopped answering.
+
+| term | value | why |
+|---|---|---|
+| **RAM** | **≥ 7000 MB** (`MIN_BOX_RAM_MB`) | the installer BUILDS the app image here — `npm ci` for the frontend plus a Debian layer carrying GDAL. Measured: the demo has **7746 MB**; a **1970 MB** box reached load average 22 and died. The floor sits below the demo's figure on purpose, since providers report slightly under the advertised size |
+| **CPUs** | **≥ 4** (`MIN_BOX_CPUS`) | the demo has 4. A rehearsal on a differently-shaped box rehearses a different upgrade |
+| disk | ≥ 40 GB | the dataset is 12 GB excluding sims; `/opt/nomad` totals 21 GB on the demo |
+| `/opt` | **writable by the login user**, and `/opt/nomad-app` NOT present | the installer creates the directory itself. Pre-creating it with `sudo` makes the installer try to `mv` it aside, which needs root on `/opt` and fails *after* the download |
+| OS | Ubuntu, docker + compose working for the login user | matches the demo |
+| tools | `git`, `curl` or `wget`, `python3` | `deploy.sh` runs `git rev-parse` under `set -euo pipefail` with no handling for a non-repository, so a git tree is required, not preferred |
+| network | outbound https to github.com and ghcr.io | the source tarball, the clone, and the published image |
+| bare | no Nomad, nothing under `/opt` | step 10 refuses outright if `/opt/nomad-app` exists |
+
+**RAM AND CPU WERE ADDED 2026-12-02, AFTER A BOX THAT MET EVERY WRITTEN TERM WAS
+STILL THE WRONG BOX.** Nothing went red and nothing could have: memory was not in
+the contract, so there was no check to fail. **An instrument cannot catch what the
+specification never mentions** — which is worse than a wrong instrument, because a
+wrong instrument can be caught by a control while a missing term leaves a clean
+sheet with a hole in it.
+
+**A failed or voided box dies immediately** (Franco, 2026-12-02) — not when its
+replacement arrives.
+
 ## What was re-derived, and from where
 
 All measured on the running demo on **2026-12-01**, not recalled:
