@@ -39,7 +39,16 @@ ok()   { printf '  PASS  %s\n' "$1"; pass=$((pass+1)); }
 no()   { printf '  FAIL  %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; fail=$((fail+1)); }
 skip() { printf '  SKIP  %s\n' "$1"; [ -n "${2:-}" ] && printf '        %s\n' "$2"; skipped=$((skipped+1)); }
 
-RUN() { if [ "$DRY" = "1" ]; then echo "    [dry-run] $*" >&2; return 0; fi; $REHEARSE_SSH "$*" 2>/dev/null; }
+# `< /dev/null` IS LOAD-BEARING. ssh consumes stdin, and check 1 reads the
+# operator's y/N answer from it. Without this, the ssh above the prompt
+# swallows the answer and the script records "operator did not confirm" on a
+# box where the prompt was correct -- measured on box 4, 2026-12-03. It is
+# step-10 defect 2 with the sign reversed: there stdin had to be closed so an
+# installer went non-interactive; here it must be protected so a human's
+# consent survives. scripts/__tests__/rehearse_acceptance_stdin_and_port.test.sh
+# runs this script and a copy with the redirect stripped, and requires them to
+# disagree.
+RUN() { if [ "$DRY" = "1" ]; then echo "    [dry-run] $*" >&2; return 0; fi; $REHEARSE_SSH "$*" 2>/dev/null < /dev/null; }
 
 echo
 echo "CHECK 1 — the installer shows the running compose name and the operator confirms"
@@ -96,8 +105,29 @@ if [ "$DRY" = "1" ]; then
 else
     STATE="$(RUN "docker inspect '${CONTAINER}' --format '{{.State.Status}} {{.State.ExitCode}} {{.State.Restarting}}'" | tr -d '\r\n')"
     echo "    container state: ${STATE:-<not found>}"
-    HTTP="$(RUN "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${HOSTPORT}/api/v1/health || true" | tr -d '\r\n')"
-    echo "    health over loopback ON THE BOX: HTTP ${HTTP:-<none>}"
+    # THE PORT IS A PROPERTY OF THE DEPLOYMENT, NOT OF THIS FILE. HOSTPORT used
+    # to default to 53000, which is the DEMO's mapping; a fresh install publishes
+    # 3901. On box 4 that reported a backend answering HTTP 200 as unreachable,
+    # directly above the line about a missing required key -- a false failure
+    # that sends an operator hunting a key on release night.
+    PORT_USED="${HOSTPORT}"
+    PORT_SRC="HOSTPORT, set explicitly by the operator"
+    if [ -z "$PORT_USED" ]; then
+        if PORT_USED="$(derive_host_port)"; then
+            PORT_SRC="derived on the box from: docker port ${CONTAINER} 3001"
+        else
+            PORT_USED=""
+        fi
+    fi
+    if [ -z "$PORT_USED" ]; then
+        no "check 3 — could not derive the published host port" \
+           "docker port ${CONTAINER} 3001 returned nothing usable. NOT falling back to a constant: a wrong port reports a healthy backend as down."
+        HTTP=""
+    else
+        echo "    host port: ${PORT_USED}  (${PORT_SRC})"
+        HTTP="$(RUN "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${PORT_USED}/api/v1/health || true" | tr -d '\r\n')"
+        echo "    health over loopback ON THE BOX: HTTP ${HTTP:-<none>}"
+    fi
     echo "    (loopback deliberately: a public hostname can 403 at the edge while the"
     echo "     origin is healthy, which manufactures an outage that is not there.)"
     case "$STATE" in

@@ -38,7 +38,29 @@ set -u
 : "${DATA:=/opt/nomad}"
 : "${DB:=/opt/nomad/nomad.db}"
 : "${CONTAINER:=nomad}"
-: "${HOSTPORT:=53000}"
+# THE PUBLISHED HOST PORT IS DERIVED, NOT DECLARED. This used to default to
+# 53000 and that number is the DEMO's mapping (measured: the demo publishes
+# 3001/tcp -> 127.0.0.1:53000). A fresh install publishes 3901, because
+# docker-compose.yaml maps "${NOMAD_FRONTEND_HOST_PORT}:3001". So on box 4 the
+# health check curled a port with no listening socket and reported a backend
+# that was answering HTTP 200 as down. Left EMPTY on purpose: an operator may
+# still override it, and absence makes the check derive instead of guess.
+: "${HOSTPORT:=}"
+
+# Derive the host port the container actually publishes, ON the box. Prints the
+# port and returns 0, or prints nothing and returns 1. IT DOES NOT FALL BACK:
+# a silent default here gave the OPPOSITE of the truth rather than a vaguer
+# version of it, which is the whole reason this function exists.
+derive_host_port() {
+    local mapped
+    mapped="$($REHEARSE_SSH "docker port '${CONTAINER}' 3001" 2>/dev/null < /dev/null \
+              | head -1 | sed 's/.*://' | tr -d ' \r\n')"
+    case "${mapped}" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    printf '%s\n' "${mapped}"
+    return 0
+}
 : "${COMPOSE_PROJECT_NAME:=nomad-app}"
 
 # --- Modes -------------------------------------------------------------------
