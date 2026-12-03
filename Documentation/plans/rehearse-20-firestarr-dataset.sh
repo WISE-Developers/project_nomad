@@ -68,6 +68,8 @@ if [ "$DRY" = "1" ]; then
     echo "  DRY RUN — would run scripts/install-firestarr-dataset.sh on the box with"
     echo "    FIRESTARR_DATASET_INDEX=${FIRESTARR_DATASET_INDEX}"
     echo "    FIRESTARR_DATASET_PATH=${FIRESTARR_DATASET_PATH}"
+    echo "    FIRESTARR_DATASET_YEARS=${REHEARSE_DATASET_YEARS}   (suppresses the year prompt)"
+    echo "    FIRESTARR_DOWNLOAD_DIR=${REHEARSE_DOWNLOAD_DIR}   (suppresses the folder prompt)"
 else
     $REHEARSE_SSH "set -e
       cd '${APP}'
@@ -90,7 +92,18 @@ for k,v in want.items():
 p.write_text('\n'.join(out)+'\n')
 print('  .env updated for image + dataset (no secrets touched)')
 PY
-      ./scripts/install-firestarr-dataset.sh --years '${REHEARSE_DATASET_YEARS}'" || {
+      mkdir -p '${REHEARSE_DOWNLOAD_DIR}'
+      # BOTH names are the installer's own non-interactive overrides, passed in
+      # the ENVIRONMENT. It has no argument parsing at all, so a flag here is a
+      # flag that does nothing -- the shape that already cost two boxes as
+      # --non-interactive and NOMAD_VERSION in step 10.
+      #   FIRESTARR_DATASET_YEARS  suppresses the year prompt   (run_year_picker)
+      #   FIRESTARR_DOWNLOAD_DIR   suppresses the folder prompt (install flow)
+      # scripts/__tests__/dataset_years_noninteractive.test.sh holds the
+      # agreement between this invocation and those two overrides.
+      FIRESTARR_DATASET_YEARS='${REHEARSE_DATASET_YEARS}' \
+      FIRESTARR_DOWNLOAD_DIR='${REHEARSE_DOWNLOAD_DIR}' \
+      ./scripts/install-firestarr-dataset.sh" || {
         echo "The dataset installer did not complete. Read its output; nothing retries here." >&2
         exit 1
     }

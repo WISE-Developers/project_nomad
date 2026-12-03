@@ -173,6 +173,12 @@ demo_running_version() {
 # smaller download; set to "2023 2024 2025 2026" to mirror the demo exactly.
 : "${REHEARSE_DATASET_YEARS:=2026}"
 
+# Where the dataset archives are downloaded to ON THE BOX. This is not a
+# convenience: with FIRESTARR_DOWNLOAD_DIR unset the installer PROMPTS for a
+# folder, and a prompt with no tty ends the step. Kept off ${DATA} root so the
+# 3 GB archive never sits inside a directory the dataset checks walk.
+: "${REHEARSE_DOWNLOAD_DIR:=/opt/nomad/_archives}"
+
 # --- GDAL --------------------------------------------------------------------
 # THERE IS NOTHING TO SET UP, and that is a finding rather than an omission.
 # backend/Dockerfile installs gdal-bin and libgdal-dev, so the Nomad image ships
