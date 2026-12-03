@@ -74,10 +74,29 @@ NOMAD_HOME_TIMEZONE="${NOMAD_HOME_TIMEZONE:-America/Edmonton}"
 # Docker install could not pull an engine at all and every model run failed
 # with exit 1. Temporary pins need an expiry; this one outlived its cause by
 # ten weeks.
-FIRESTARR_REGISTRY="${FIRESTARR_REGISTRY:-ghcr.io/cwfmf/firestarr}"
-FIRESTARR_IMAGE_NAME="${FIRESTARR_IMAGE_NAME:-firestarr}"
-FIRESTARR_IMAGE_TAG="${FIRESTARR_IMAGE_TAG:-main-latest}"
-FIRESTARR_IMAGE_TAG_ARM64="${FIRESTARR_IMAGE_TAG_ARM64:-main-latest}"
+# PINNED LITERALS, AND DELIBERATELY NOT READ FROM scripts/firestarr-image.pin.
+#
+# This installer is documented as `curl -fsSL ... | bash` in
+# Documentation/Nomad/deterministic-installers.md, so there is no sibling file to
+# read: the script arrives alone, on stdin. Fetching the pin over the network
+# instead was rejected -- it adds a second remote dependency at the worst possible
+# moment, and a 404 on that fetch reads exactly like an empty value, which is the
+# failure shape the pin exists to remove.
+#
+# So the values are written in, and scripts/__tests__/firestarr_image_single_source.test.sh
+# asserts they EQUAL the pin. Bumping the pin without bumping these turns that
+# suite red; its failure list is the checklist.
+#
+# NO `${VAR:-default}` HERE, which is the change. These four used to default, and
+# the tag defaulted to `main-latest` -- a tag that follows the tip of CWFMF's
+# `main`, so two installs on different days got different engine builds with
+# nothing recording which. A silent default is a lie: the install looks fine while
+# running on an assumption nobody chose. One multi-arch tag serves x86_64 and
+# ARM64; Docker selects the matching architecture from the manifest list.
+FIRESTARR_REGISTRY="ghcr.io/cwfmf/firestarr"
+FIRESTARR_IMAGE_NAME="firestarr"
+FIRESTARR_IMAGE_TAG="0.9.29"
+FIRESTARR_IMAGE_TAG_ARM64="0.9.29"
 
 # Build a fully-qualified image reference. Treats values starting with
 # "sha256:" as digest pins (uses "@") and everything else as tags (uses ":").

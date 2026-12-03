@@ -36,9 +36,69 @@ INSTALLER_VERSION="2.1.1"
 # See: https://github.com/WISE-Developers/project_nomad/issues/184
 FIRESTARR_REGISTRY="ghcr.io/cwfmf/firestarr"
 FIRESTARR_IMAGE_NAME="firestarr"
-FIRESTARR_IMAGE_TAG="${FIRESTARR_IMAGE_TAG:-main-latest}"
-FIRESTARR_IMAGE_TAG_ARM64="${FIRESTARR_IMAGE_TAG_ARM64:-main-latest}"
-FIRESTARR_BINARY_RELEASE_TAG="${FIRESTARR_BINARY_RELEASE_TAG:-unstable-latest}"
+# THE TAG COMES FROM THE PIN AND NOWHERE ELSE, and there is no fallback.
+#
+# This used to read `FIRESTARR_IMAGE_TAG` defaulted to `main-latest`, a tag that
+# follows the tip of CWFMF's `main`. So two fresh installs on different days got
+# different engine builds, with nothing anywhere recording which. A silent default
+# is a lie: the install looks fine while running on an assumption nobody chose.
+#
+# scripts/firestarr-image.pin is the single source. .env.example, the rehearsal
+# config, the operator requirements table and the agency raster guide are all held
+# equal to it by scripts/__tests__/firestarr_image_single_source.test.sh, so a bump
+# in one place without the others turns that suite red.
+#
+# IF THE PIN IS ABSENT THIS REFUSES. It does not fall back, because the value it
+# would fall back to is the exact defect being removed. Running this installer
+# standalone, without the file beside it, is therefore a hard stop by design.
+FIRESTARR_IMAGE_PIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/firestarr-image.pin"
+if [ ! -f "$FIRESTARR_IMAGE_PIN" ]; then
+    echo "REFUSED: the FireSTARR image pin is missing." >&2
+    echo "  expected at: $FIRESTARR_IMAGE_PIN" >&2
+    echo "" >&2
+    echo "  This installer does not choose a FireSTARR image of its own, and it will" >&2
+    echo "  not substitute one. Run it from a full checkout of the repository, or put" >&2
+    echo "  scripts/firestarr-image.pin next to this script." >&2
+    exit 1
+fi
+
+# Read with grep, never sourced: a parse error in a sourced file prints the line it
+# choked on, and sourcing runs whatever the file happens to contain.
+firestarr_pin_value() {
+    grep -E "^$1=" "$FIRESTARR_IMAGE_PIN" | head -1 | sed "s/^$1=//" | tr -d "\"' \r"
+}
+
+FIRESTARR_IMAGE_TAG="$(firestarr_pin_value FIRESTARR_IMAGE_TAG)"
+if [ -z "$FIRESTARR_IMAGE_TAG" ]; then
+    echo "REFUSED: FIRESTARR_IMAGE_TAG is not set in the FireSTARR image pin." >&2
+    echo "  file: $FIRESTARR_IMAGE_PIN" >&2
+    echo "  expected a line of the form: FIRESTARR_IMAGE_TAG=0.9.29" >&2
+    exit 1
+fi
+
+# ONE multi-arch tag serves x86_64 and ARM64 — Docker selects the matching
+# architecture from the manifest list. The per-architecture variable is kept
+# because the image-choice menus below still read it, but it is no longer a
+# separate decision that can drift from the pin.
+FIRESTARR_IMAGE_TAG_ARM64="$FIRESTARR_IMAGE_TAG"
+# THE BINARY RELEASE TAG COMES FROM THE PIN, and there is no fallback.
+#
+# This used to default to `unstable-latest`. Measured 2026-12-01, that is a real
+# GitHub release carrying ZERO assets, so every asset URL built from it returned
+# 404 while the same three asset names under v0.9.29 returned 200. The default was
+# not merely floating, it was BROKEN, and the only symptom was a download failing
+# part-way through an install.
+#
+# The GIT tag carries a `v` prefix even though the IMAGE tag does not, so the pin
+# records both spellings of the same version and the single-source test requires
+# them to agree once the prefix is stripped.
+FIRESTARR_BINARY_RELEASE_TAG="$(firestarr_pin_value FIRESTARR_BINARY_RELEASE_TAG)"
+if [ -z "$FIRESTARR_BINARY_RELEASE_TAG" ]; then
+    echo "REFUSED: FIRESTARR_BINARY_RELEASE_TAG is not set in the FireSTARR image pin." >&2
+    echo "  file: $FIRESTARR_IMAGE_PIN" >&2
+    echo "  expected a line of the form: FIRESTARR_BINARY_RELEASE_TAG=v0.9.29" >&2
+    exit 1
+fi
 
 # Build a fully-qualified image reference. Treats values starting with
 # "sha256:" as digest pins (uses "@") and everything else as tags (uses ":").
@@ -66,8 +126,9 @@ firestarr_image_ref() {
 # and this is exactly when a wrong one gets shipped.
 #
 # WHAT IT DOES NOT DO. `manifest inspect` answers "can this be pulled", never "is this the
-# build we meant". FIRESTARR_IMAGE_TAG defaults to `main-latest`, which floats, so this is
-# not version pinning and must not be mistaken for it.
+# build we meant". The tag now comes pinned from scripts/firestarr-image.pin, so this
+# check answers a narrower question than it used to: whether the PINNED image can be
+# pulled. It is still not a substitute for the pin itself.
 #
 # Returns 0 when the reference resolves, 1 when it does not.
 verify_firestarr_image() {

@@ -1,0 +1,51 @@
+# THE FireSTARR IMAGE PIN — the single source for which image Nomad runs.
+#
+# Every place that names a FireSTARR image must agree with this file, and
+# scripts/__tests__/firestarr_image_single_source.test.sh fails if any of them
+# drifts: the three installers read these values at run time, and .env.example,
+# Documentation/plans/rehearse-00-config.sh, FIRESTARR_REQUIREMENTS.md and
+# Documentation/Nomad/agency-raster-preparation.md are checked against them.
+#
+# WHY THIS FILE EXISTS. The installers each defaulted to `main-latest` through a
+# `${FIRESTARR_IMAGE_TAG:-main-latest}` fallback, so a fresh install got whatever
+# the tip of CWFMF's `main` happened to be that day — two installs on different
+# days, two different builds, no record of either. A silent default is a lie: the
+# install looks fine while running on an assumption nobody chose. The installers
+# now read this file and REFUSE if it is missing or incomplete, naming what is
+# absent, rather than substituting a value of their own.
+#
+# THE REPOSITORY PATH IS LOAD-BEARING. CWFMF copied the GHCR packages from
+# `cwfmf/firestarr-cpp` to `cwfmf/firestarr` instead of moving them, so the old
+# path still resolves and still answers a floating tag — with the last build
+# before the copy. Measured 2026-12-01, the two paths' `main-latest` had already
+# diverged. #529 and scripts/__tests__/firestarr_registry_current.test.sh hold
+# the naming rule tree-wide.
+#
+# THE SAME MULTI-ARCH TAG SERVES x86_64 AND ARM64. Docker selects the matching
+# architecture, so there is one tag here and not one per architecture.
+#
+# TO BUMP THE PIN: change the tag and the digest here, run
+# `bash scripts/__tests__/firestarr_image_single_source.test.sh`, and update every
+# place it names. The test failing IS the checklist.
+#
+# Format: KEY=VALUE, one per line, no quotes, no expansion. Read with grep, never
+# sourced — a parse error in a sourced file prints the line it choked on.
+
+# THE `v` PREFIX ASYMMETRY, and it is the sharpest trap in this file. The same
+# FireSTARR version has TWO spellings: the GHCR image tag carries no prefix
+# (`0.9.29`) while the GitHub release tag does (`v0.9.29`). Waiting on or
+# downloading the wrong one fails with a 404 that is indistinguishable from "not
+# published yet". env_firestarr_image.test.sh forbids a `v` on image references;
+# firestarr_image_single_source.test.sh requires one on the release tag, and
+# requires the two to name the same version once the prefix is stripped.
+#
+# THE OLD DEFAULT WAS BROKEN, NOT MERELY FLOATING. The metal installers defaulted
+# FIRESTARR_BINARY_RELEASE_TAG to `unstable-latest`. Measured 2026-12-01, that is a
+# real GitHub release carrying ZERO assets, so every asset URL built from it
+# returned 404 while the same three asset names under v0.9.29 returned 200. The
+# only symptom was a download failing part-way through an install.
+
+FIRESTARR_IMAGE_REPO=ghcr.io/cwfmf/firestarr/firestarr
+FIRESTARR_IMAGE_TAG=0.9.29
+FIRESTARR_IMAGE_DIGEST=sha256:9d03c81dd30350a48ec5f74f6f114efa3c066a50e0a24d2db82700e3bb8b1cdb
+FIRESTARR_BINARY_RELEASE_TAG=v0.9.29

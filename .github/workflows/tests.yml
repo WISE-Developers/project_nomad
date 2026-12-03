@@ -20,19 +20,29 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Keyed on the SHORT branch name so a push and its pull_request land in the
-  # same group and the superseded run is cancelled instead of running twice.
+  # KEYED ON THE COMMIT, NOT THE BRANCH, AND NOTHING IS CANCELLED (#580).
   #
-  # This was `github.head_ref || github.ref`, which never matched between the
-  # two events: head_ref is only set on pull_request and is bare (`dev`), while
-  # github.ref is set on push and is fully qualified (`refs/heads/dev`). Two
-  # different group names, so cancel-in-progress had nothing to cancel and every
-  # suite ran twice — which also left release PRs reporting UNSTABLE rather than
-  # CLEAN while the duplicates were still in flight. (#399)
+  # This was `tests-${{ github.head_ref || github.ref_name }}` with
+  # cancel-in-progress on. That put EVERY run for a branch in one group, so the
+  # release bot's push to dev and an open dev->main PR shared `tests-dev` and
+  # killed each other's runs. A cancelled run is where the false red was
+  # manufactured: the aggregator below is killed while still queued, its `if:`
+  # never evaluates, and GitHub publishes `All tests` as `cancelled` -- a
+  # required context on main, red, produced by no test. Measured on dev push
+  # 0e6fe2a, Tests run 46506369522.
   #
-  # github.ref_name is the short form on both events, so the pair now matches.
-  group: tests-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # The PR head SHA is used rather than `github.sha` because on a pull_request
+  # event `github.sha` is the MERGE commit, which no push run ever shares. With
+  # the head SHA the push and pull_request runs for one commit land in the same
+  # group, and runs for different commits no longer meet at all.
+  #
+  # THIS DELIBERATELY REVERSES #399's CANCELLATION, so it is not a regression to
+  # be tidied back: both runs for a SHA now execute every suite, one queued
+  # behind the other, and a superseding push no longer kills the older commit's
+  # run. That costs CI minutes. It buys a required check that cannot be poisoned
+  # by the corpse of a run nobody was waiting on.
+  group: tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   backend:
@@ -377,13 +387,31 @@ jobs:
     name: All tests
     runs-on: ubuntu-latest
     needs: [backend, frontend, frontend-react19, scripts, lint, image-frontend-stage]
-    if: always()
+    # NOT PUBLISHED FROM A PUSH RUN, AND THE EVENT IS THE WHOLE FIX (#580).
+    #
+    # One SHA gets both a `push` run and a `pull_request` run. The concurrency
+    # group above matches across the pair and cancels the push one mid-flight,
+    # which is #399 working as intended. But `always()` meant this job still ran
+    # INSIDE that cancelled run, saw its needs as `cancelled`, and exited 1 --
+    # publishing a check named `All tests` with conclusion=failure beside the
+    # real green one from the pull_request run. `All tests` is a required
+    # context on main, so every PR into main carried a red required check that
+    # no test produced. Measured on PR #581: check run 139314367437 (failure,
+    # from cancelled push run 45645026149) against 139315948749 (success, from
+    # pull_request run 45645196687).
+    #
+    # Branch protection reads pull_request runs, so publishing from those alone
+    # loses no gate. The push runs still execute every suite above and still go
+    # red individually; they just no longer file a verdict under the required
+    # name while being superseded.
+    #
+    # The gate itself was NOT taught to ignore `cancelled` -- a suite that never
+    # finished is not a suite that passed. See scripts/ci/verify-all-suites.sh.
+    #
+    # `always()` has to stay, or a failed need would SKIP this job and the
+    # required check would never report at all.
+    if: always() && github.event_name != 'push'
     steps:
+      - uses: actions/checkout@v5
       - name: Verify every suite passed
-        run: |
-          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ] \
-            || [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
-            echo "One or more test jobs did not pass"
-            exit 1
-          fi
-          echo "All test jobs passed"
+        run: ./scripts/ci/verify-all-suites.sh ${{ join(needs.*.result, ' ') }}
